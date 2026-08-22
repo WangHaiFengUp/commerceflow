@@ -1,0 +1,11 @@
+{
+    "schema_version": 2,
+    "commit": "HEAD",
+    "indexed_at": "2026-08-22T13:36:11Z",
+    "project": "commerceflow",
+    "nodes": 83,
+    "edges": 78,
+    "original_size": 1769472,
+    "compressed_size": 12912,
+    "compression_level": 3
+}

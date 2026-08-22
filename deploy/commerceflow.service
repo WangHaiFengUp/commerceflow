@@ -1,0 +1,20 @@
+[Unit]
+Description=CommerceFlow order fulfillment platform
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=commerceflow
+Group=commerceflow
+WorkingDirectory=/opt/commerceflow
+EnvironmentFile=/etc/commerceflow/commerceflow.env
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=75 -jar /opt/commerceflow/commerceflow.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+

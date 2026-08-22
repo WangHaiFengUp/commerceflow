@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: commerceflow
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15434/commerceflow}
+    username: ${DB_USERNAME:commerceflow}
+    password: ${DB_PASSWORD:commerceflow_dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:16380}
+      connect-timeout: 1s
+      timeout: 1s
+      repositories:
+        enabled: false
+  jackson:
+    time-zone: UTC
+
+server:
+  port: ${SERVER_PORT:18080}
+
+commerceflow:
+  jwt:
+    issuer: commerceflow
+    secret: ${JWT_SECRET:commerceflow-local-demo-key-change-me-2026}
+    ttl: 2h
+  order:
+    payment-timeout: 15m
+    timeout-scan-delay: 30s
+  payment:
+    callback-secret: ${PAYMENT_CALLBACK_SECRET:local-simulated-payment-only}
+  idempotency:
+    ttl: 24h
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%X{traceId:-}] %logger{36} - %msg%n"
