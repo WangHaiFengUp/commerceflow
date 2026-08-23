@@ -91,9 +91,24 @@ docker compose up -d postgres redis rabbitmq
 
 测试使用临时 PostgreSQL、Redis、RabbitMQ 容器，不接触现有项目容器。覆盖登录与角色拒绝、Flyway/JPA 校验、并发库存、重复创建、支付事件载荷冲突与并发重放、完整履约、Redis 故障回退、Outbox 确认、不可路由/离线保留、重复消费、超时取消和库存释放。
 
+## 岗位能力 → 证据入口
+
+| 岗位能力 | 代码 / 测试 / 演示入口 |
+|---|---|
+| Spring Boot / MVC / 校验 / OpenAPI | [OrderController](src/main/java/com/example/commerceflow/order/OrderController.java)、[统一异常](src/main/java/com/example/commerceflow/common/GlobalExceptionHandler.java)；Swagger UI 完整下单演示 |
+| 事务与订单状态流转 | [OrderService](src/main/java/com/example/commerceflow/order/OrderService.java)、[PaymentService](src/main/java/com/example/commerceflow/payment/PaymentService.java)；`OrderFlowIntegrationTest` |
+| 并发与防超卖 | [InventoryService](src/main/java/com/example/commerceflow/inventory/InventoryService.java)；`InventoryConcurrencyIntegrationTest`、`ConcurrentCounterLabTest` |
+| Redis 真实用途 | 创建订单幂等结果缓存与数据库回退；`OrderFlowIntegrationTest` |
+| RabbitMQ / Outbox | [OutboxPublisherJob](src/main/java/com/example/commerceflow/messaging/OutboxPublisherJob.java)、[幂等消费者](src/main/java/com/example/commerceflow/notification/OrderPaidNotificationConsumer.java)；`MessagingFlowIntegrationTest` |
+| SQL / 索引 / 分页 | [OrderRepository](src/main/java/com/example/commerceflow/order/OrderRepository.java)、Flyway V1；[真实 EXPLAIN ANALYZE 证据](docs/knowledge/ORDER-QUERY-PLAN.md) |
+| JWT / RBAC / 越权防护 | [SecurityConfig](src/main/java/com/example/commerceflow/security/SecurityConfig.java)、服务层归属检查；`AuthApiIntegrationTest` |
+| Linux 部署与排障 | [Ubuntu VM 部署、日志、备份、回滚](docs/DEPLOYMENT.md) |
+| Java 集合 / 算法 / JMM / 线程池 | [可独立运行的知识实验与复习题](docs/knowledge/README.md) |
+
 ## 继续学习
 
 - [中文学习教程](docs/LEARNING-GUIDE.md)
+- [Java 知识实验速查](docs/knowledge/README.md)
 - [Ubuntu VM 部署与运维](docs/DEPLOYMENT.md)
 - [第一版规格](docs/arc/specs/2026-08-22-commerceflow-v1-spec.md)
 
