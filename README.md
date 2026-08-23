@@ -2,7 +2,7 @@
 
 面向 Java 求职与作品集的模块化单体示例。它不追求“技术全家桶”，而是跑通一个真实闭环：
 
-`商品查询 → 创建订单 → 库存预占 → 模拟支付 → 发货 → 完成 → 退款`
+`商品查询 → 创建订单 → 库存预占 → 模拟支付 → Outbox/RabbitMQ 通知 → 发货 → 完成 → 退款`
 
 未支付订单会被定时取消并释放库存；创建订单和支付回调都支持幂等。只使用虚构账号、商品和本地模拟支付，不接真实支付。
 
@@ -10,11 +10,12 @@
 
 - 事务：订单、明细、库存预占和审计在同一事务完成。
 - 并发库存：PostgreSQL 悲观行锁 + CHECK 约束；测试覆盖 20 个请求争抢 10 件库存。
-- 幂等：数据库唯一键是最终防线，Redis 只缓存成功结果；Redis 故障时仍正确。
+- 幂等：数据库唯一键是最终防线，Redis 只缓存成功结果；支付事件按完整载荷绑定，并用 PostgreSQL 事务级 advisory lock 串行化同事件号的并发回调。
 - 状态流转：显式拒绝非法的支付、发货、完成和退款。
+- 消息可靠性：支付事务只写 PostgreSQL Outbox；定时发布到 RabbitMQ，消费者依靠事件唯一键幂等，失败消息进入死信队列。
 - 高频能力：MVC、Validation、统一异常、JWT/RBAC、JPA、Flyway、PostgreSQL、Redis、定时任务、OpenAPI、Testcontainers。
 
-第一版没有消息队列、微服务和 WebSocket：单体事务已经可靠完成闭环，加入它们只会制造无法证明的复杂度。
+仍保持模块化单体，不拆微服务。RabbitMQ 只解耦支付后的通知；订单、库存和支付事实仍由 PostgreSQL 同步事务决定。
 
 ## 技术栈与选择
 
@@ -22,6 +23,7 @@
 - Spring Data JPA：订单是明显的聚合与状态对象，JPA 能以较少样板表达实体关系、事务和锁；复杂报表 SQL 占主导时再考虑 MyBatis。
 - PostgreSQL 17：约束、行锁和事务适合库存与订单。
 - Redis 7：仅作订单幂等结果缓存，不保存最终事实。
+- RabbitMQ 4.3：承载订单后置通知；Transactional Outbox 解决数据库与 Broker 双写问题。
 - springdoc-openapi 3.0.3、Testcontainers 2.0.3
 
 ## 模块
@@ -32,6 +34,8 @@ com.example.commerceflow
 ├─ inventory    库存预占、确认、释放
 ├─ order        订单聚合、履约、超时任务
 ├─ payment      本地模拟支付回调
+├─ messaging    Outbox、RabbitMQ 拓扑与发布任务
+├─ notification 幂等消费与本人通知查询
 ├─ security     JWT 登录与角色权限
 ├─ audit        关键动作审计
 └─ common       统一错误响应
@@ -43,7 +47,7 @@ com.example.commerceflow
 
 ```powershell
 Copy-Item .env.example .env
-docker compose up -d postgres redis
+docker compose up -d postgres redis rabbitmq
 .\mvnw.cmd test
 .\mvnw.cmd spring-boot:run
 ```
@@ -51,6 +55,7 @@ docker compose up -d postgres redis
 - Swagger UI：<http://localhost:18080/swagger-ui.html>
 - OpenAPI JSON：<http://localhost:18080/v3/api-docs>
 - 健康检查：<http://localhost:18080/actuator/health>
+- RabbitMQ 管理页：<http://localhost:15674>（本地 `.env` 中的账号密码）
 
 本地演示账号：
 
@@ -70,6 +75,7 @@ docker compose up -d postgres redis
 | `POST /api/orders` | CUSTOMER | 创建订单并预占库存 |
 | `GET /api/orders` | CUSTOMER | 查询本人订单分页 |
 | `POST /api/payments/simulated/callback` | 本地回调密钥 | 模拟支付 |
+| `GET /api/notifications` | 登录用户 | 查询本人异步通知分页 |
 | `POST /api/admin/orders/{id}/ship` | ADMIN | 发货 |
 | `POST /api/orders/{id}/complete` | CUSTOMER | 确认完成 |
 | `POST /api/orders/{id}/refund` | CUSTOMER | 申请退款 |
@@ -83,7 +89,7 @@ docker compose up -d postgres redis
 .\mvnw.cmd clean package
 ```
 
-测试使用临时 PostgreSQL/Redis 容器，不接触现有项目容器。覆盖登录与角色拒绝、Flyway/JPA 校验、并发库存、重复创建、重复支付、完整履约、Redis 故障回退、超时取消和库存释放。
+测试使用临时 PostgreSQL、Redis、RabbitMQ 容器，不接触现有项目容器。覆盖登录与角色拒绝、Flyway/JPA 校验、并发库存、重复创建、支付事件载荷冲突与并发重放、完整履约、Redis 故障回退、Outbox 确认、不可路由/离线保留、重复消费、超时取消和库存释放。
 
 ## 继续学习
 
@@ -99,5 +105,4 @@ docker compose up -d postgres redis
 - `sivaprasadreddy/spring-modular-monolith`（Apache-2.0）：Catalog / Order / Inventory 职责划分。
 - `spring-petclinic/spring-petclinic-modulith`（Apache-2.0）：模块测试和架构文档思路。
 
-第一版没有引入 Spring Modulith 运行时或事件发布表；普通包边界已经够用。多人长期维护且模块依赖开始失控时再加入结构验证。
-
+第一版没有引入 Spring Modulith 运行时；普通包边界已经够用。支付通知使用一张最小 Outbox 表解决数据库与 MQ 双写问题，多人长期维护且模块依赖开始失控时再加入结构验证。

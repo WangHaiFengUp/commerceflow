@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "payment_events")
@@ -37,4 +38,10 @@ public class PaymentEvent {
     }
 
     public CustomerOrder getOrder() { return order; }
+
+    public boolean matches(UUID orderId, BigDecimal callbackAmount, PaymentResult callbackResult) {
+        return order.getId().equals(orderId)
+                && amount.compareTo(callbackAmount) == 0
+                && result.equals(callbackResult.name());
+    }
 }

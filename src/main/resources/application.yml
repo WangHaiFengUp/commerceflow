@@ -20,6 +20,25 @@ spring:
       timeout: 1s
       repositories:
         enabled: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:15673}
+    username: ${RABBITMQ_USERNAME:commerceflow}
+    password: ${RABBITMQ_PASSWORD:commerceflow_dev}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+      retry:
+        enabled: true
+        initial-interval: 500ms
+        max-attempts: 3
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
   jackson:
     time-zone: UTC
 
@@ -38,6 +57,8 @@ commerceflow:
     callback-secret: ${PAYMENT_CALLBACK_SECRET:local-simulated-payment-only}
   idempotency:
     ttl: 24h
+  messaging:
+    outbox-publish-delay: 2s
 
 management:
   endpoints:

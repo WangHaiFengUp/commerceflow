@@ -1,6 +1,6 @@
 # Ubuntu VM 部署与运维
 
-目标：Nginx 对外提供 80/443，Spring Boot 由 systemd 管理，PostgreSQL 与 Redis 用 Docker Compose 运行并仅绑定 `127.0.0.1`。
+目标：Nginx 对外提供 80/443，Spring Boot 由 systemd 管理，PostgreSQL、Redis 与 RabbitMQ 用 Docker Compose 运行并仅绑定 `127.0.0.1`。
 
 ## 1. 准备 VM
 
@@ -12,7 +12,7 @@ sudo mkdir -p /opt/commerceflow /etc/commerceflow /var/backups/commerceflow
 sudo chown -R commerceflow:commerceflow /opt/commerceflow /var/backups/commerceflow
 ```
 
-只开放 SSH、80、443。15434、16380、18080 只监听回环地址。
+只开放 SSH、80、443。15434、15673、15674、16380、18080 只监听回环地址；RabbitMQ 管理页也不直接暴露公网。
 
 ## 2. 构建与复制
 
@@ -33,13 +33,13 @@ sudo install -o commerceflow -g commerceflow -m 0644 /tmp/compose.yml /opt/comme
 
 把 `deploy/commerceflow.env.example` 复制为 `/etc/commerceflow/commerceflow.env`，用 `openssl rand -base64 48` 分别生成 JWT 和模拟回调密钥。不要提交真实环境文件。
 
-## 3. PostgreSQL 与 Redis
+## 3. PostgreSQL、Redis 与 RabbitMQ
 
 ```bash
 cd /opt/commerceflow
-sudo -u commerceflow docker compose up -d postgres redis
-docker compose ps
-docker compose logs --tail=100 postgres redis
+sudo docker compose up -d postgres redis rabbitmq
+sudo docker compose ps
+sudo docker compose logs --tail=100 postgres redis rabbitmq
 ```
 
 把生产密码写入 `/opt/commerceflow/.env` 并设权限 600。不要执行 `docker compose down -v`，它会删除数据卷。
@@ -63,7 +63,7 @@ curl -fsS http://127.0.0.1:18080/actuator/health
 ```bash
 journalctl -u commerceflow -n 200 --no-pager
 journalctl -u commerceflow -f
-docker compose -f /opt/commerceflow/compose.yml logs --tail=200 postgres redis
+sudo docker compose -f /opt/commerceflow/compose.yml logs --tail=200 postgres redis rabbitmq
 ```
 
 ```bash
@@ -86,20 +86,22 @@ pg_restore --list /var/backups/commerceflow/commerceflow-*.dump | head
 恢复必须先在独立数据库演练：
 
 ```bash
-docker compose exec postgres createdb -U commerceflow commerceflow_restore_test
-cat /var/backups/commerceflow/FILE.dump | docker compose exec -T postgres \
+sudo docker compose exec postgres createdb -U commerceflow commerceflow_restore_test
+cat /var/backups/commerceflow/FILE.dump | sudo docker compose exec -T postgres \
   pg_restore -U commerceflow -d commerceflow_restore_test --clean --if-exists
 ```
 
-Redis 不是事实源，灾难恢复时可重建缓存；不能用 Redis 备份替代 PostgreSQL 备份。
+Redis 不是事实源，灾难恢复时可重建缓存；不能用 Redis 备份替代 PostgreSQL 备份。RabbitMQ 卷用于短期保留待消费消息，但业务恢复依据仍是 PostgreSQL 的 Outbox 和通知表；不要执行 `docker compose down -v`。恢复后检查主队列和死信队列是否有积压。
 
 ## 7. 排障顺序
 
 1. `systemctl status commerceflow`：进程与环境文件。
 2. `journalctl`：密钥长度、端口、Flyway、数据库连接。
-3. `docker compose ps/logs`：PostgreSQL/Redis 健康。
+3. `docker compose ps/logs`：PostgreSQL、Redis、RabbitMQ 健康。
 4. `ss -lntp`：端口是否只绑定本机。
 5. `curl 127.0.0.1:18080/actuator/health`：绕过 Nginx。
 6. `nginx -t` 和 error log：仅应用健康而外部失败时检查。
 
 Redis 不可用时订单仍能创建但会多查数据库；数据库不可用时应用必须失败，不能“降级写缓存”，因为 PostgreSQL 是唯一事实源。
+
+支付成功但通知未出现时，依次检查 `outbox_events.published_at`、RabbitMQ 主队列积压、消费者日志和死信队列。Outbox 未发布通常是 Broker/网络问题；已发布但通知缺失通常是消费或数据校验问题。

@@ -28,7 +28,23 @@ services:
       timeout: 3s
       retries: 20
 
+  rabbitmq:
+    image: rabbitmq:4.3.4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-commerceflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-commerceflow_dev}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-15673}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15674}:15672"
+    volumes:
+      - commerceflow_rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   commerceflow_postgres:
   commerceflow_redis:
-
+  commerceflow_rabbitmq:
